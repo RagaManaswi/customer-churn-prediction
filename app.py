@@ -4,6 +4,7 @@ import numpy as np
 import joblib
 import shap
 import matplotlib.pyplot as plt
+import io
 
 from pathlib import Path
 
@@ -1390,22 +1391,43 @@ elif page == "Customer Prediction":
 
             st.subheader("Individual Customer Explanation")
 
-            fig, ax = plt.subplots(figsize=(10, 7))
+            # Render the SHAP waterfall plot in a dedicated Matplotlib figure.
+            # SHAP creates/manages its own axes, so do not create an empty
+            # figure before calling shap.plots.waterfall().
+            try:
+                plt.close("all")
 
-            shap.plots.waterfall(
-                explanation,
-                max_display=10,
-                show=False
-            )
+                shap.plots.waterfall(
+                    explanation,
+                    max_display=10,
+                    show=False
+                )
 
-            fig = plt.gcf()
+                # SHAP's waterfall plot is drawn on Matplotlib's current figure.
+                fig = plt.gcf()
 
-            st.pyplot(
-                fig,
-                use_container_width=True
-            )
+                if not fig.axes:
+                    raise RuntimeError(
+                        "SHAP did not create a Matplotlib plot. "
+                        "Please check the SHAP explanation values."
+                    )
 
-            plt.close(fig)
+                # Force Matplotlib to finish drawing before Streamlit renders it.
+                fig.canvas.draw()
+
+                st.pyplot(
+                    fig,
+                    clear_figure=True,
+                    use_container_width=True
+                )
+
+            except Exception as shap_error:
+                st.error("The prediction was generated, but the SHAP plot could not be displayed.")
+                st.exception(shap_error)
+
+            finally:
+                # Prevent figures from accumulating across Streamlit reruns.
+                plt.close("all")
 
             st.caption(
                 "SHAP values explain contributions to the model's raw output "
